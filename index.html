@@ -3,23 +3,120 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kamera-Test</title>
+<title>Rechnung ablegen</title>
 <style>
   body { font-family: sans-serif; max-width: 420px; margin: 20px auto; padding: 0 16px; }
-  label { display: block; margin-top: 24px; font-weight: bold; }
-  input { width: 100%; font-size: 18px; padding: 10px; margin-top: 6px; box-sizing: border-box; }
+  label { display: block; margin-top: 16px; font-weight: bold; }
+  input, select, button { width: 100%; font-size: 18px; padding: 10px; margin-top: 6px; box-sizing: border-box; }
+  button { background: #0b5cad; color: #fff; border: none; border-radius: 6px; margin-top: 24px; }
+  #status { margin-top: 16px; }
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
 <body>
-<h2>Kamera-Test</h2>
+<h2>Rechnung ablegen</h2>
+<form id="f">
+  <label>Zahlungsdatum</label>
+  <input type="date" id="datum" required>
 
-<label>A: capture, nur Bilder</label>
-<input type="file" accept="image/*" capture="environment">
+  <label>Art</label>
+  <select id="art">
+    <option value="Privat">Privat</option>
+    <option value="Haus">Haus</option>
+  </select>
 
-<label>B: capture ohne Einschränkung</label>
-<input type="file" capture="environment">
+  <label>Rechnungssteller</label>
+  <input type="text" id="name" list="lief" required>
+  <datalist id="lief">
+    <option value="Swisscom">
+    <option value="Sunrise">
+    <option value="Stadtwerke">
+  </datalist>
 
-<label>C: ohne capture (Auswahl)</label>
-<input type="file" accept="image/*">
+  <label>Datei (Scan als JPG, PNG oder PDF)</label>
+  <input type="file" id="foto" accept="image/jpeg,image/png,application/pdf" required>
+
+  <button type="submit">Teilen</button>
+</form>
+<p id="status"></p>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const status = $('status');
+
+  $('datum').value = new Date().toISOString().slice(0, 10);
+
+  function readAsDataURL(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = () => reject(new Error('Datei konnte nicht gelesen werden'));
+      r.readAsDataURL(file);
+    });
+  }
+
+  function loadImage(dataUrl) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Bild konnte nicht geladen werden'));
+      img.src = dataUrl;
+    });
+  }
+
+  // Bild (JPG/PNG) in eine A4-Seite als PDF umwandeln
+  async function bildZuPdf(file) {
+    const dataUrl = await readAsDataURL(file);
+    const img = await loadImage(dataUrl);
+
+    const { jsPDF } = window.jspdf;
+    const orientation = img.width > img.height ? 'landscape' : 'portrait';
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation });
+
+    const pageW = pdf.internal.pageSize.getWidth();
+    const pageH = pdf.internal.pageSize.getHeight();
+    const margin = 10;
+    const ratio = Math.min((pageW - 2 * margin) / img.width, (pageH - 2 * margin) / img.height);
+    const w = img.width * ratio;
+    const h = img.height * ratio;
+    const x = (pageW - w) / 2;
+    const y = (pageH - h) / 2;
+
+    const typ = file.type === 'image/png' ? 'PNG' : 'JPEG';
+    pdf.addImage(dataUrl, typ, x, y, w, h);
+    return pdf.output('blob');
+  }
+
+  $('f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const file = $('foto').files[0];
+    if (!file) { status.textContent = 'Bitte zuerst eine Datei auswählen.'; return; }
+
+    const datum = $('datum').value;
+    // Zeichen entfernen, die in Dateinamen nicht erlaubt sind
+    const name = $('name').value.trim().replace(/[\/\\:*?"<>|]/g, '');
+    const filename = `${datum} Rechnung ${name}.pdf`;
+
+    try {
+      status.textContent = 'Wird vorbereitet ...';
+      let blob;
+      if (file.type === 'application/pdf') {
+        blob = file; // PDF unverändert übernehmen
+      } else {
+        blob = await bildZuPdf(file);
+      }
+      const pdfFile = new File([blob], filename, { type: 'application/pdf' });
+
+      if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+        await navigator.share({ files: [pdfFile], title: filename });
+        status.textContent = 'Geteilt: ' + filename;
+      } else {
+        status.textContent = 'Teilen wird hier nicht unterstützt. Dateiname wäre: ' + filename;
+      }
+    } catch (err) {
+      status.textContent = 'Fehler: ' + err.message;
+    }
+  });
+</script>
 </body>
 </html>
