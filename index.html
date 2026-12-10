@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Invoice App</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#121820">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link id="favicon" rel="icon" type="image/svg+xml" href="">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
@@ -405,6 +408,9 @@
       setStatus('Error: ' + err.message, false);
     }
   });
+
+  // Register the service worker (needed for app installation)
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 </script>
 </body>
 </html>
