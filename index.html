@@ -1,56 +1,273 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rechnung ablegen</title>
-<style>
-  body { font-family: sans-serif; max-width: 420px; margin: 20px auto; padding: 0 16px; }
-  label { display: block; margin-top: 16px; font-weight: bold; }
-  input, select, button { width: 100%; font-size: 18px; padding: 10px; margin-top: 6px; box-sizing: border-box; }
-  button { background: #0b5cad; color: #fff; border: none; border-radius: 6px; margin-top: 24px; }
-  #status { margin-top: 16px; }
-</style>
+<title>Invoice App</title>
+<link id="favicon" rel="icon" type="image/svg+xml" href="">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f4f6fa;
+    --card: #ffffff;
+    --text: #1c2430;
+    --muted: #6b7686;
+    --border: #d9dee7;
+    --accent: #0b5cad;
+    --accent-hover: #084a8c;
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121820;
+      --card: #1b2430;
+      --text: #e8edf4;
+      --muted: #9aa6b8;
+      --border: #2f3b4c;
+      --accent: #3d8bfd;
+      --accent-hover: #5a9dfd;
+    }
+    input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1); }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 20px 16px 40px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+  .card {
+    max-width: 440px;
+    margin: 0 auto;
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 24px 20px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
+  }
+  .title { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+  .title svg { width: 32px; height: 32px; flex-shrink: 0; }
+  h1 { font-size: 22px; margin: 0; }
+  .sub { color: var(--muted); font-size: 14px; margin: 0 0 20px; }
+  .field { margin-bottom: 18px; }
+  label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+  input, select {
+    width: 100%;
+    font-size: 17px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: inherit;
+  }
+  input::placeholder { color: var(--muted); opacity: 1; }
+  input:focus, select:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(11, 92, 173, 0.2);
+  }
+  .segmented { display: flex; gap: 8px; }
+  .segmented input[type="radio"] { position: absolute; opacity: 0; pointer-events: none; }
+  .segmented label {
+    flex: 1;
+    text-align: center;
+    padding: 12px 8px;
+    margin: 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-weight: 500;
+    cursor: pointer;
+    background: var(--bg);
+  }
+  .segmented input:checked + label {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .drop {
+    display: block;
+    padding: 22px 14px;
+    text-align: center;
+    border: 2px dashed var(--border);
+    border-radius: 12px;
+    color: var(--muted);
+    cursor: pointer;
+    font-weight: 500;
+  }
+  .drop:hover { border-color: var(--accent); color: var(--accent); }
+  .drop input { display: none; }
+  #fileName { font-size: 14px; margin-top: 8px; color: var(--text); word-break: break-all; }
+  .preview {
+    font-size: 13px;
+    color: var(--muted);
+    background: var(--bg);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 18px;
+    word-break: break-all;
+  }
+  .preview strong { color: var(--text); }
+  button {
+    width: 100%;
+    font-size: 17px;
+    font-weight: 600;
+    padding: 14px;
+    border: none;
+    border-radius: 12px;
+    background: var(--accent);
+    color: #fff;
+    cursor: pointer;
+    margin-bottom: 10px;
+  }
+  button:hover { background: var(--accent-hover); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.sec { background: var(--card); color: var(--accent); border: 2px solid var(--accent); }
+  button.sec:hover { background: var(--bg); }
+  .hidden { display: none !important; }
+  #status { margin-top: 16px; font-size: 15px; min-height: 20px; text-align: center; }
+  .ok { color: #1a8f4c; }
+  .err { color: #c0392b; }
+</style>
 </head>
 <body>
-<h2>Rechnung ablegen</h2>
-<form id="f">
-  <label>Zahlungsdatum</label>
-  <input type="date" id="datum" required>
+<div class="card">
+  <div class="title">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" aria-hidden="true">
+      <rect width="512" height="512" rx="110" fill="#121820"/>
+      <rect x="136" y="72" width="240" height="368" rx="28" fill="#1B2430" stroke="#2F3B4C" stroke-width="6"/>
+      <text x="256" y="212" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="72" font-weight="700" fill="#E8EDF4">CHF</text>
+      <rect x="176" y="244" width="110" height="22" rx="11" fill="#2F3B4C"/>
+      <rect x="176" y="300" width="160" height="28" rx="14" fill="#3D8BFD"/>
+      <circle cx="372" cy="372" r="72" fill="#3D8BFD" stroke="#121820" stroke-width="16"/>
+      <path d="M336 372 L360 396 L410 346" fill="none" stroke="#E8EDF4" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <h1>Invoice App</h1>
+  </div>
+  <p class="sub">Scan an invoice, pick the details, then share it to OneDrive.</p>
 
-  <label>Art</label>
-  <select id="art">
-    <option value="Privat">Privat</option>
-    <option value="Haus">Haus</option>
-  </select>
+  <form id="f">
+    <div class="field">
+      <label for="datum">Payment date</label>
+      <input type="date" id="datum" required>
+    </div>
 
-  <label>Rechnungssteller</label>
-  <input type="text" id="name" list="lief" required>
-  <datalist id="lief">
-    <option value="Swisscom">
-    <option value="Sunrise">
-    <option value="Stadtwerke">
-  </datalist>
+    <div class="field">
+      <label>Type</label>
+      <div class="segmented">
+        <input type="radio" name="art" id="artPrivat" value="Private" checked>
+        <label for="artPrivat">Private</label>
+        <input type="radio" name="art" id="artHaus" value="House">
+        <label for="artHaus">House</label>
+      </div>
+    </div>
 
-  <label>Datei (Scan als JPG, PNG oder PDF)</label>
-  <input type="file" id="foto" accept="image/jpeg,image/png,application/pdf" required>
+    <div class="field">
+      <label for="name">Supplier</label>
+      <input type="text" id="name" list="lief" placeholder="e.g. Swisscom" required>
+      <datalist id="lief">
+        <option value="Swisscom">
+        <option value="Sunrise">
+        <option value="Stadtwerke">
+      </datalist>
+    </div>
 
-  <button type="submit">Teilen</button>
-</form>
-<p id="status"></p>
+    <div class="field">
+      <label>Invoice file (scan as JPG, PNG or PDF)</label>
+      <label class="drop" for="foto">
+        Tap to choose a file
+        <input type="file" id="foto" accept="image/jpeg,image/png,application/pdf" required>
+      </label>
+      <div id="fileName"></div>
+    </div>
+
+    <div class="preview">
+      File name: <strong id="preview">—</strong>
+    </div>
+
+    <!-- Mobile: share sheet -->
+    <div id="mobileActions">
+      <button type="submit" id="shareBtn">Share</button>
+    </div>
+
+    <!-- Desktop: folder picker and OneDrive download -->
+    <div id="desktopActions" class="hidden">
+      <button type="button" id="saveBtn" class="hidden">Save to folder on this PC</button>
+      <button type="button" id="dlBtn" class="sec">Download &amp; open OneDrive</button>
+    </div>
+  </form>
+
+  <p id="status"></p>
+</div>
 
 <script>
   const $ = (id) => document.getElementById(id);
   const status = $('status');
+  const isDesktop = !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const canPickFolder = 'showDirectoryPicker' in window;
+
+  // Browser tab icon (same SVG as above)
+  const ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="110" fill="#121820"/>
+  <rect x="136" y="72" width="240" height="368" rx="28" fill="#1B2430" stroke="#2F3B4C" stroke-width="6"/>
+  <text x="256" y="212" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="72" font-weight="700" fill="#E8EDF4">CHF</text>
+  <rect x="176" y="244" width="110" height="22" rx="11" fill="#2F3B4C"/>
+  <rect x="176" y="300" width="160" height="28" rx="14" fill="#3D8BFD"/>
+  <circle cx="372" cy="372" r="72" fill="#3D8BFD" stroke="#121820" stroke-width="16"/>
+  <path d="M336 372 L360 396 L410 346" fill="none" stroke="#E8EDF4" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`;
+  $('favicon').href = 'data:image/svg+xml,' + encodeURIComponent(ICON_SVG);
+
+  // Show the right actions for the device
+  if (isDesktop) {
+    $('mobileActions').classList.add('hidden');
+    $('desktopActions').classList.remove('hidden');
+    if (canPickFolder) $('saveBtn').classList.remove('hidden');
+  }
 
   $('datum').value = new Date().toISOString().slice(0, 10);
+
+  function buildFilename() {
+    const datum = $('datum').value || 'YYYY-MM-DD';
+    // Remove characters that are not allowed in file names
+    const name = $('name').value.trim().replace(/[\/\\:*?"<>|]/g, '') || 'e.g. Swisscom';
+    return `${datum} Rechnung ${name}.pdf`;
+  }
+
+  function updatePreview() {
+    $('preview').textContent = buildFilename();
+  }
+
+  ['datum', 'name'].forEach((id) => $(id).addEventListener('input', updatePreview));
+  updatePreview();
+
+  $('foto').addEventListener('change', () => {
+    const file = $('foto').files[0];
+    $('fileName').textContent = file ? file.name : '';
+  });
+
+  // Success messages disappear on the next click anywhere in the app
+  let clearOnNextClick = false;
+  document.addEventListener('click', () => {
+    if (clearOnNextClick) {
+      status.textContent = '';
+      status.className = '';
+      clearOnNextClick = false;
+    }
+  });
+
+  function setStatus(text, ok) {
+    status.className = ok ? 'ok' : 'err';
+    status.textContent = text;
+    clearOnNextClick = ok;
+  }
 
   function readAsDataURL(file) {
     return new Promise((resolve, reject) => {
       const r = new FileReader();
       r.onload = () => resolve(r.result);
-      r.onerror = () => reject(new Error('Datei konnte nicht gelesen werden'));
+      r.onerror = () => reject(new Error('Could not read the file'));
       r.readAsDataURL(file);
     });
   }
@@ -59,13 +276,13 @@
     return new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error('Bild konnte nicht geladen werden'));
+      img.onerror = () => reject(new Error('Could not load the image'));
       img.src = dataUrl;
     });
   }
 
-  // Bild (JPG/PNG) in eine A4-Seite als PDF umwandeln
-  async function bildZuPdf(file) {
+  // Convert a JPG or PNG into a single A4 page PDF
+  async function imageToPdf(file) {
     const dataUrl = await readAsDataURL(file);
     const img = await loadImage(dataUrl);
 
@@ -82,39 +299,110 @@
     const x = (pageW - w) / 2;
     const y = (pageH - h) / 2;
 
-    const typ = file.type === 'image/png' ? 'PNG' : 'JPEG';
-    pdf.addImage(dataUrl, typ, x, y, w, h);
+    const type = file.type === 'image/png' ? 'PNG' : 'JPEG';
+    pdf.addImage(dataUrl, type, x, y, w, h);
     return pdf.output('blob');
   }
 
+  // Build the final PDF File with the correct name
+  async function preparePdf() {
+    const file = $('foto').files[0];
+    if (!file) throw new Error('Please choose a file first.');
+    const blob = file.type === 'application/pdf' ? file : await imageToPdf(file);
+    return new File([blob], buildFilename(), { type: 'application/pdf' });
+  }
+
+  // Avoid overwriting an existing file: add " (2)", " (3)", ... if needed
+  async function uniqueName(dir, filename) {
+    const base = filename.replace(/\.pdf$/, '');
+    let n = 1;
+    let candidate = filename;
+    while (true) {
+      try {
+        await dir.getFileHandle(candidate);
+        n++;
+        candidate = `${base} (${n}).pdf`;
+      } catch (e) {
+        if (e.name === 'NotFoundError') return candidate;
+        throw e;
+      }
+    }
+  }
+
+  // Mobile: share sheet
   $('f').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const file = $('foto').files[0];
-    if (!file) { status.textContent = 'Bitte zuerst eine Datei auswählen.'; return; }
-
-    const datum = $('datum').value;
-    // Zeichen entfernen, die in Dateinamen nicht erlaubt sind
-    const name = $('name').value.trim().replace(/[\/\\:*?"<>|]/g, '');
-    const filename = `${datum} Rechnung ${name}.pdf`;
-
+    const btn = $('shareBtn');
+    btn.disabled = true;
     try {
-      status.textContent = 'Wird vorbereitet ...';
-      let blob;
-      if (file.type === 'application/pdf') {
-        blob = file; // PDF unverändert übernehmen
-      } else {
-        blob = await bildZuPdf(file);
-      }
-      const pdfFile = new File([blob], filename, { type: 'application/pdf' });
-
+      setStatus('Preparing file…', true);
+      clearOnNextClick = false;
+      const pdfFile = await preparePdf();
       if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
-        await navigator.share({ files: [pdfFile], title: filename });
-        status.textContent = 'Geteilt: ' + filename;
+        await navigator.share({ files: [pdfFile], title: pdfFile.name });
+        setStatus('Shared: ' + pdfFile.name, true);
       } else {
-        status.textContent = 'Teilen wird hier nicht unterstützt. Dateiname wäre: ' + filename;
+        setStatus('Sharing is not supported here. File name would be: ' + pdfFile.name, false);
       }
     } catch (err) {
-      status.textContent = 'Fehler: ' + err.message;
+      setStatus('Error: ' + err.message, false);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // Desktop: choose a folder (e.g. the local OneDrive folder) and save the PDF there
+  $('saveBtn').addEventListener('click', async () => {
+    if (!$('f').reportValidity()) return;
+    if (!$('foto').files[0]) { setStatus('Please choose a file first.', false); return; }
+
+    let dir;
+    try {
+      // Must be called directly from the click, so it is done first
+      dir = await window.showDirectoryPicker({ id: 'invoices', mode: 'readwrite' });
+    } catch (err) {
+      setStatus('Folder selection cancelled.', false);
+      return;
+    }
+
+    try {
+      setStatus('Saving…', true);
+      clearOnNextClick = false;
+      const pdfFile = await preparePdf();
+      const name = await uniqueName(dir, pdfFile.name);
+      const handle = await dir.getFileHandle(name, { create: true });
+      const writable = await handle.createWritable();
+      await writable.write(pdfFile);
+      await writable.close();
+      setStatus('Saved: ' + name, true);
+    } catch (err) {
+      setStatus('Error: ' + err.message, false);
+    }
+  });
+
+  // Desktop: download the PDF and open OneDrive in a new tab
+  $('dlBtn').addEventListener('click', async () => {
+    if (!$('f').reportValidity()) return;
+    if (!$('foto').files[0]) { setStatus('Please choose a file first.', false); return; }
+
+    // Open the tab directly from the click, so the pop-up blocker does not stop it
+    window.open('https://onedrive.live.com/', '_blank');
+
+    try {
+      setStatus('Preparing file…', true);
+      clearOnNextClick = false;
+      const pdfFile = await preparePdf();
+      const url = URL.createObjectURL(pdfFile);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = pdfFile.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      setStatus('Downloaded: ' + pdfFile.name + '. Upload it in the OneDrive tab.', true);
+    } catch (err) {
+      setStatus('Error: ' + err.message, false);
     }
   });
 </script>
