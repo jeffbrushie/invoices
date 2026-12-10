@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rechnung ablegen</title>
+<style>
+  body { font-family: sans-serif; max-width: 420px; margin: 20px auto; padding: 0 16px; }
+  label { display: block; margin-top: 16px; font-weight: bold; }
+  input, select, button { width: 100%; font-size: 18px; padding: 10px; margin-top: 6px; box-sizing: border-box; }
+  button { background: #0b5cad; color: #fff; border: none; border-radius: 6px; margin-top: 12px; }
+  button.sec { background: #666; }
+  video, canvas { width: 100%; margin-top: 12px; border-radius: 6px; background: #000; }
+  #status { margin-top: 16px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<h2>Rechnung ablegen</h2>
+<form id="f">
+  <label>Zahlungsdatum</label>
+  <input type="date" id="datum" required>
+
+  <label>Art</label>
+  <select id="art">
+    <option value="Privat">Privat</option>
+    <option value="Haus">Haus</option>
+  </select>
+
+  <label>Rechnungssteller</label>
+  <input type="text" id="name" list="lief" required>
+  <datalist id="lief">
+    <option value="Swisscom">
+    <option value="Sunrise">
+    <option value="Stadtwerke">
+  </datalist>
+
+  <label>Foto</label>
+  <button type="button" id="kameraStart" class="sec">Kamera öffnen</button>
+  <video id="vorschau" autoplay playsinline class="hidden"></video>
+  <canvas id="canvas" class="hidden"></canvas>
+  <button type="button" id="ausloesen" class="hidden">Foto aufnehmen</button>
+
+  <!-- Rückfall, falls die Live-Kamera nicht startet -->
+  <input type="file" id="fallback" accept="image/*" class="hidden">
+
+  <button type="submit">Teilen</button>
+</form>
+<p id="status"></p>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const status = $('status');
+  let stream = null;
+  let foto = null; // File mit dem aufgenommenen Bild
+
+  $('datum').value = new Date().toISOString().slice(0, 10);
+
+  // Live-Kamera (Hauptkamera, Rückseite) starten
+  $('kameraStart').addEventListener('click', async () => {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false
+      });
+      $('vorschau').srcObject = stream;
+      $('vorschau').classList.remove('hidden');
+      $('ausloesen').classList.remove('hidden');
+      $('kameraStart').classList.add('hidden');
+    } catch (err) {
+      status.textContent = 'Kamera nicht verfügbar: ' + err.message + '. Bitte Foto aus der Galerie wählen.';
+      $('fallback').classList.remove('hidden');
+    }
+  });
+
+  // Foto aus dem Live-Bild aufnehmen
+  $('ausloesen').addEventListener('click', () => {
+    const video = $('vorschau');
+    const canvas = $('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    canvas.classList.remove('hidden');
+    canvas.toBlob((blob) => {
+      foto = new File([blob], 'scan.jpg', { type: 'image/jpeg' });
+      status.textContent = 'Foto aufgenommen. Bitte Name prüfen und auf Teilen tippen.';
+    }, 'image/jpeg', 0.92);
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    $('vorschau').classList.add('hidden');
+    $('ausloesen').classList.add('hidden');
+  });
+
+  $('fallback').addEventListener('change', () => {
+    foto = $('fallback').files[0] || null;
+  });
+
+  $('f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!foto) { status.textContent = 'Bitte zuerst ein Foto aufnehmen.'; return; }
+
+    const datum = $('datum').value;
+    // Zeichen entfernen, die in Dateinamen nicht erlaubt sind
+    const name = $('name').value.trim().replace(/[\/\\:*?"<>|]/g, '');
+    const ext = ((foto.name.split('.').pop() || 'jpg').toLowerCase());
+
+    // Art (Privat/Haus) steht nicht im Dateinamen
+    const filename = `${datum} Rechnung ${name}.${ext}`;
+    const renamed = new File([foto], filename, { type: foto.type });
+
+    if (navigator.canShare && navigator.canShare({ files: [renamed] })) {
+      try {
+        await navigator.share({ files: [renamed], title: filename });
+        status.textContent = 'Geteilt: ' + filename;
+      } catch (err) {
+        status.textContent = 'Abgebrochen oder Fehler: ' + err.message;
+      }
+    } else {
+      status.textContent = 'Teilen wird hier nicht unterstützt. Dateiname wäre: ' + filename;
+    }
+  });
+</script>
+</body>
+</html>
